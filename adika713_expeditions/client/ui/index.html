@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Expedíciók</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Expedition HUD (in-instance, top centre) -->
+<div id="hud" class="hidden">
+  <div class="name" id="hud-name">—</div>
+  <div class="stats">
+    <span>Hullám <b id="hud-wave">–</b></span>
+    <span>Ellenség <b id="hud-left">–</b></span>
+    <span>Ölések <b id="hud-kills">0</b></span>
+    <span class="timer" id="hud-timer">–</span>
+  </div>
+</div>
+
+<!-- Lobby browser (main window) -->
+<div id="browser" class="hidden">
+  <button class="close-x" data-action="close" title="Bezárás (Esc)">✕</button>
+  <h1>⚔ Expedíciók ⚔</h1>
+  <div class="sub">Alakíts csapatot, válassz sablont, és induljatok együtt a kalandra.</div>
+
+  <div id="my-lobby-wrap"></div>
+
+  <div class="sec-title">Nyílt lobbyk</div>
+  <div id="lobby-list"><div class="empty">Nincs nyitott lobby. Hozz létre egyet egyet!</div></div>
+
+  <div class="cols">
+    <div>
+      <button class="btn primary" id="btn-create-open" style="width:100%;margin-top:8px">+ Új lobby létrehozása</button>
+    </div>
+  </div>
+  <div class="hint">Parancsok: <b>/expedition</b> megnyitás · <b>/expedition test</b> szóló teszt · <b>/expedition abort</b> kilépés expedícióból</div>
+</div>
+
+<!-- Party panel (right edge) -->
+<div id="party-panel" class="hidden">
+  <h3>🛡 Csapat</h3>
+  <div id="party-members"></div>
+  <div id="invite-row">
+    <input id="invite-target" type="text" placeholder="Játékos ID" inputmode="numeric">
+    <button class="btn" id="btn-invite">Meghívás</button>
+  </div>
+  <div class="note" id="party-note">Meghívás és kirúgás csapatvezetőként. Az ID-t a játékos tudja megadni.</div>
+  <button class="btn danger leave" id="btn-leave">Kilépés a csapatból</button>
+</div>
+
+<!-- Invite modal -->
+<div id="invite-modal" class="modal-back hidden">
+  <div class="modal">
+    <h2>Meghívó érkezett</h2>
+    <p id="invite-text">—</p>
+    <div class="btns">
+      <button class="btn primary" data-action="acceptInvite">Elfogadás</button>
+      <button class="btn" data-action="declineInvite">Elutasítás</button>
+    </div>
+  </div>
+</div>
+
+<!-- Create-lobby (template picker) modal -->
+<div id="create-modal" class="modal-back hidden">
+  <div class="modal">
+    <h2>Új lobby létrehozása</h2>
+    <p style="opacity:.75;font-style:italic">Válassz expedíciós sablont:</p>
+    <div id="template-list"></div>
+    <div class="btns"><button class="btn" data-action="closeCreate">Mégse</button></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function send(p) { if (typeof callEvent === "function") callEvent("exp:action", JSON.stringify(p || {})); }
+function fmtTime(sec) {
+  sec = Math.max(0, Math.round(Number(sec) || 0));
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m + ":" + String(s).padStart(2, "0");
+}
+
+let S = {
+  selfId: null, browserOpen: false,
+  templates: [], lobbies: [], party: null, myLobby: null,
+  invites: [], hud: null,
+};
+let currentInvite = null;
+
+/* ---------------- renderers ---------------- */
+function renderLobbies() {
+  const mine = S.myLobby && S.myLobby.lobbyId;
+  const rows = (S.lobbies || []).filter(l => !mine || l.lobbyId !== mine).map(l =>
+    '<div class="lobby-row"><div><div class="nm">' + esc(l.templateName) + '</div>' +
+    '<div class="meta">Vezető: ' + esc(l.leaderName) + ' · ' + l.players + '/' + l.maxPlayers + ' játékos</div></div>' +
+    '<button class="btn" data-action="joinLobby" data-lobby="' + esc(l.lobbyId) + '">Csatlakozás</button></div>'
+  ).join("");
+  $("lobby-list").innerHTML = rows || '<div class="empty">Nincs nyitott lobby. Hozz létre egyet egyet!</div>';
+
+  const wrap = $("my-lobby-wrap");
+  if (S.myLobby) {
+    wrap.innerHTML = '<div class="sec-title">Saját lobbyd</div>' +
+      '<div class="mylobby-box"><div><div class="nm">' + esc(S.myLobby.templateName) + '</div>' +
+      '<div class="meta" style="font-size:13px;opacity:.75;font-style:italic">' +
+      S.myLobby.players + '/' + S.myLobby.maxPlayers + ' játékos · ' + (S.myLobby.minPlayers || "?") + '–' + (S.myLobby.maxPlayers || "?") + ' fő kell/teljes</div></div>' +
+      '<div class="row"><button class="btn primary" data-action="startLobby">Indítás</button>' +
+      '<button class="btn danger" data-action="closeLobby">Bezárás</button></div></div>';
+  } else wrap.innerHTML = "";
+}
+
+function renderTemplates() {
+  $("template-list").innerHTML = (S.templates || []).map(t =>
+    '<div class="tpl"><div class="nm">' + esc(t.name) + '</div>' +
+    (t.description ? '<div class="ds">' + esc(t.description) + '</div>' : "") +
+    '<div class="meta">' + t.minPlayers + '–' + t.maxPlayers + ' játékos · ' + t.waveCount + ' hullám · ' + fmtTime(t.durationSec) + '</div>' +
+    '<button class="btn primary" data-action="createLobby" data-template="' + esc(t.id) + '">Lobby létrehozása</button></div>'
+  ).join("") || '<div class="empty">Nincs elérhető sablon.</div>';
+}
+
+function renderParty() {
+  const panel = $("party-panel");
+  const party = S.party;
+  if (!party || !Array.isArray(party.members) || !party.members.length) {
+    panel.classList.add("hidden");
+    $("party-members").innerHTML = "";
+    return;
+  }
+  panel.classList.remove("hidden");
+  const isLeader = S.selfId != null && Number(party.leaderId) === Number(S.selfId);
+  $("party-members").innerHTML = party.members.map(m => {
+    const hp = (m.healthPct === null || m.healthPct === undefined) ? null : Number(m.healthPct);
+    const kick = (isLeader && Number(m.id) !== Number(party.leaderId))
+      ? '<button class="kick" data-action="kick" data-target="' + esc(m.id) + '">Kirúgás</button>' : "";
+    return '<div class="member"><span class="who">' + esc(m.name) +
+      (m.isLeader ? ' <span class="tag">Vezető ★</span>' : "") +
+      (Number(m.id) === Number(S.selfId) ? ' <span class="tag">(te)</span>' : "") +
+      '</span><span class="hp"><i style="width:' + (hp === null ? 0 : hp) + '%"></i></span>' +
+      '<span class="hp-txt">' + (hp === null ? "—" : hp + "%") + '</span>' + kick + "</div>";
+  }).join("");
+  $("invite-row").style.display = isLeader ? "flex" : "none";
+  $("party-note").textContent = isLeader
+    ? "Te vagy a csapatvezető: hívj meg játékosokat ID alapján."
+    : "Csak a csapatvezető hívhat meg és rúghat ki játékost.";
+}
+
+function renderHud() {
+  const hud = S.hud;
+  if (!hud) { $("hud").classList.add("hidden"); return; }
+  $("hud").classList.remove("hidden");
+  $("hud-name").textContent = hud.templateName || hud.templateId || "Expedíció";
+  $("hud-wave").textContent = hud.wave + "/" + (hud.totalWaves || "?");
+  $("hud-left").textContent = hud.remaining;
+  $("hud-kills").textContent = hud.kills;
+  $("hud-timer").textContent = fmtTime(hud.endsInSec);
+}
+
+function renderInvite() {
+  const inv = currentInvite || S.invites[0] || null;
+  if (!inv) { $("invite-modal").classList.add("hidden"); currentInvite = null; return; }
+  currentInvite = inv;
+  $("invite-modal").classList.remove("hidden");
+  $("invite-text").innerHTML = "<b>" + esc(inv.fromName || inv.fromId) + "</b> meghívott a csapatába expedícióra.";
+}
+
+function renderAll() { renderLobbies(); renderTemplates(); renderParty(); renderHud(); renderInvite(); }
+
+/* ---------------- server events (client -> Web.emit) ---------------- */
+window.addEventListener("exp:visibility", e => {
+  const v = !!(e.detail || {}).visible;
+  S.browserOpen = v;
+  $("browser").classList.toggle("hidden", !v);
+  if (v) send({ action: "open" });
+});
+window.addEventListener("exp:open", e => {
+  const d = e.detail || {};
+  if (d.selfId !== undefined) S.selfId = d.selfId;
+  if (Array.isArray(d.templates)) S.templates = d.templates;
+  if (Array.isArray(d.lobbies)) S.lobbies = d.lobbies;
+  if ("party" in d) S.party = d.party;
+  if ("myLobby" in d) S.myLobby = d.myLobby;
+  if (Array.isArray(d.invites)) S.invites = d.invites;
+  if ("instance" in d) S.hud = d.instance;
+  if (typeof d.browserOpen === "boolean") {
+    S.browserOpen = d.browserOpen;
+    $("browser").classList.toggle("hidden", !d.browserOpen);
+  }
+  renderAll();
+});
+window.addEventListener("exp:lobbies", e => {
+  const d = e.detail || {};
+  if (Array.isArray(d.lobbies)) S.lobbies = d.lobbies;
+  if (Array.isArray(d.templates)) S.templates = d.templates;
+  renderLobbies(); renderTemplates();
+});
+window.addEventListener("exp:party", e => {
+  const d = e.detail || {};
+  S.party = d.party || null;
+  if (d.party && d.party.selfId !== undefined) S.selfId = d.party.selfId;
+  renderParty();
+});
+window.addEventListener("exp:hud", e => {
+  const d = e.detail || {};
+  S.hud = d.hud || null;
+  renderHud();
+});
+window.addEventListener("exp:invite", e => {
+  const d = e.detail || {};
+  if (!S.invites.some(i => String(i.partyId) === String(d.partyId))) S.invites.push(d);
+  renderInvite();
+});
+window.addEventListener("exp:notice", e => { /* notices also arrive via chat; ignore */ });
+
+/* ---------------- actions ---------------- */
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-action]");
+  if (!el) return;
+  const a = el.dataset.action;
+  if (a === "close") { send({ action: "close" }); }
+  else if (a === "joinLobby") send({ action: "joinLobby", lobbyId: el.dataset.lobby });
+  else if (a === "createLobby") { send({ action: "createLobby", templateId: el.dataset.template }); $("create-modal").classList.add("hidden"); }
+  else if (a === "closeCreate") $("create-modal").classList.add("hidden");
+  else if (a === "closeLobby") send({ action: "closeLobby" });
+  else if (a === "startLobby") send({ action: "startLobby" });
+  else if (a === "acceptInvite" || a === "declineInvite") {
+    const inv = currentInvite || S.invites[0];
+    if (inv) send({ action: a, partyId: inv.partyId });
+    S.invites = S.invites.filter(i => !inv || String(i.partyId) !== String(inv.partyId));
+    currentInvite = null;
+    renderInvite();
+  }
+  else if (a === "kick") send({ action: "kick", targetId: el.dataset.target });
+});
+
+$("btn-create-open").addEventListener("click", () => { renderTemplates(); $("create-modal").classList.remove("hidden"); });
+$("btn-leave").addEventListener("click", () => send({ action: "leaveParty" }));
+$("btn-invite").addEventListener("click", () => {
+  const v = $("invite-target").value.trim();
+  if (!v) return;
+  send({ action: "invite", targetId: v });
+  $("invite-target").value = "";
+});
+$("invite-target").addEventListener("keydown", e => { if (e.key === "Enter") $("btn-invite").click(); });
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    if (!$("create-modal").classList.contains("hidden")) { $("create-modal").classList.add("hidden"); return; }
+    if (S.browserOpen) send({ action: "close" });
+  }
+});
+
+/* Local countdown tick between 1 s server HUD pushes. */
+setInterval(() => {
+  if (S.hud && S.hud.endsInSec > 0) { S.hud.endsInSec--; renderHud(); }
+}, 1000);
+
+renderAll();
+send({ action: "ready" });
+</script>
+</body>
+</html>

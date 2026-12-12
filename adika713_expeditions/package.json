@@ -1,0 +1,43 @@
+{
+  "name": "adika713_expeditions",
+  "version": "1.0.0",
+  "author": "Adika713",
+  "description": "Standalone Expedition & Dungeon System — parties, lobbies, private instances, wave combat",
+  "mafiahub": {
+    "clientScripts": ["client/main.js"],
+    "serverScripts": ["server/main.js"],
+    "files": ["client/ui/**"],
+    "exports": [
+      "CreateParty",
+      "InviteToParty",
+      "AcceptInvite",
+      "DeclineInvite",
+      "LeaveParty",
+      "KickFromParty",
+      "GetParty",
+      "CreateLobby",
+      "JoinLobby",
+      "CloseLobby",
+      "StartExpedition",
+      "CompleteExpedition",
+      "AbortExpedition",
+      "RegisterExpeditionTemplate",
+      "ListTemplates",
+      "createParty",
+      "inviteToParty",
+      "acceptInvite",
+      "declineInvite",
+      "leaveParty",
+      "kickFromParty",
+      "getParty",
+      "createLobby",
+      "joinLobby",
+      "closeLobby",
+      "startExpedition",
+      "completeExpedition",
+      "abortExpedition",
+      "registerExpeditionTemplate",
+      "listTemplates"
+    ]
+  }
+}
