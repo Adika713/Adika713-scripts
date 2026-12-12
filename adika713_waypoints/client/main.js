@@ -104,6 +104,9 @@
                 } catch (_) {}
             } else if (!isIn && inside.has(k)) {
                 inside.delete(k);
+                try {
+                    Events.emitServer("adika713_waypoints:client:playerExited", JSON.stringify({ questId: wp.questId, waypointId: wp.id }));
+                } catch (_) {}
             }
         }
     }

@@ -230,7 +230,10 @@ async function syncBlip(wp) {
         }
         const common = {
             resource: RESOURCE,
-            position: wp.position,
+            // Snapshot copy: the blip must stay at these exact static
+            // coordinates until a developer explicitly moves the waypoint
+            // (create/update). Never pass live/next-player positions here.
+            position: { x: wp.position.x, y: wp.position.y, z: wp.position.z },
             label: blipLabel(wp),
             // On the game's HUD compass + minimap + main map (maps show markers
             // since ArcaneMP 1.16). Default true; set showOnHud:false per
@@ -401,6 +404,29 @@ try {
                 waypoint: publicView(wp),
             };
             if (typeof Events.emit === "function") Events.emit("adika713_waypoints:server:playerEntered", payload);
+            // Demo feedback for the /questwp invisible test zone.
+            if (wp.questId === "test" && wp.id === "invisible") say(player, "Beléptél a láthatatlan tesztzónába! Lépj ki belőle, majd vissza a teszthez.");
+        } catch (_) {}
+    });
+} catch (_) {}
+// Symmetric exit report (client fires it when leaving a radius it was inside).
+try {
+    Events.onClient("adika713_waypoints:client:playerExited", (player, raw) => {
+        try {
+            if (!player || player.id === undefined) return;
+            const d = typeof raw === "string" ? JSON.parse(raw) : raw;
+            if (!d || typeof d !== "object") return;
+            const wp = findWp(d.questId, d.waypointId);
+            if (!wp) return;
+            if (!wp.audienceAll && !wp.audienceIds.includes(player.id)) return;
+            const payload = {
+                waypointId: wp.id,
+                questId: wp.questId,
+                playerId: player.id,
+                waypoint: publicView(wp),
+            };
+            if (typeof Events.emit === "function") Events.emit("adika713_waypoints:server:playerExited", payload);
+            if (wp.questId === "test" && wp.id === "invisible") say(player, "Kiléptél a láthatatlan tesztzónából. Lépj vissza a belépés-üzenetért.");
         } catch (_) {}
     });
 } catch (_) {}
@@ -493,7 +519,7 @@ catch (error) { console.error("[adika713_waypoints] export registration failed:"
 try { Events.on("playerConnect", (player) => { registerPlayer(player); setTimeout(() => syncPlayer(player), 1500); }); } catch (_) {}
 
 // ---------------------------------------------------------------------------
-// Test command: /questwp test|complete|remove|clear|list
+// Test command: /questwp test|normal|waypoint|invisible|list|complete|remove|clear
 // ---------------------------------------------------------------------------
 function say(p, text) {
     try { p.emit("academy:chat:local", "[adika713_waypoints] " + text); }
@@ -527,6 +553,51 @@ function testQuest(player) {
     }));
     say(player, "Teszt küldetés létrehozva: 3 ellenőrzőpont körülötted. Fejezd be őket: /questwp complete test step1");
 }
+function feetPos(player) {
+    const p = player.position;
+    return { x: Number(p.x), y: Number(p.y), z: Number(p.z) };
+}
+function testNormal(player) {
+    // Standard visible Action CP exactly at the player's feet.
+    create({
+        questId: "test", id: "normal", type: "checkpoint", position: feetPos(player),
+        radius: 150, shapeRadius: 100, height: 150,
+        label: "Teszt ellenőrzőpont (normál)", color: [1, 0.78, 0.3], order: 1, audience: player,
+    });
+    say(player, "Normál ellenőrzőpont a lábadnál. Törlés: /questwp clear");
+}
+function testWaypointNav(player) {
+    // Navigation waypoint at the player's feet + native gold GPS route to it.
+    SetNavigationRoute({
+        position: feetPos(player), label: "Teszt navigáció", audience: player,
+        questId: "test-nav", id: "waypoint", color: [1, 0.78, 0.3],
+    });
+    say(player, "Arany GPS-útvonal beállítva a lábadnál lévő tesztnavigációs pontra. Törlés: /questwp clear");
+}
+function testInvisible(player) {
+    // Invisible trigger zone at the player's feet; entry/exit demo chats are
+    // sent by the playerEntered/playerExited handlers above.
+    create({
+        questId: "test", id: "invisible", type: "checkpoint", position: feetPos(player),
+        triggerRadius: 300, visible: false,
+        label: "Láthatatlan tesztzóna", audience: player,
+    });
+    say(player, "Láthatatlan zóna a lábadnál (3 m sugár). Lépj ki belőle és vissza – minden belépésnél üzenetet kapsz.");
+}
+function clearForPlayer(player) {
+    // Remove every waypoint targeted at this player (incl. the test quests
+    // and the test navigation route); world-shared ("all") waypoints and
+    // other players' waypoints are left alone, except any leftover shared
+    // copies in the legacy "test" quest.
+    let n = 0;
+    const targets = [];
+    for (const quest of quests.values()) for (const wp of quest.values()) {
+        if (!wp.audienceAll && wp.audienceIds.includes(player.id)) targets.push([wp.questId, wp.id]);
+    }
+    for (const [qid, wid] of targets) if (remove(qid, wid)) n++;
+    n += removeQuest("test");
+    return n;
+}
 Events.on("chatCommand", (player, message, command) => {
     const cmd = String(command || "").toLowerCase();
     if (cmd !== "questwp") return;
@@ -536,7 +607,10 @@ Events.on("chatCommand", (player, message, command) => {
     const sub = String(args[0] || "test").toLowerCase();
     try {
         if (sub === "test") { testQuest(player); return; }
-        if (sub === "clear") { const n = removeQuest("test"); say(player, "Teszt küldetés törölve (" + n + " pont)."); return; }
+        if (sub === "normal") { testNormal(player); return; }
+        if (sub === "waypoint") { testWaypointNav(player); return; }
+        if (sub === "invisible") { testInvisible(player); return; }
+        if (sub === "clear") { const n = clearForPlayer(player); say(player, "Minden téged érintő aktív pont törölve (" + n + " db)."); return; }
         if (sub === "list") {
             const mine = getForPlayer(player);
             say(player, mine.length ? "Aktív pontjaid: " + mine.map(w => w.questId + ":" + w.id + " (" + w.state + ")").join(", ") : "Nincs aktív pontod.");
@@ -552,7 +626,7 @@ Events.on("chatCommand", (player, message, command) => {
             say(player, ok ? "Pont törölve." : "Nincs ilyen pont.");
             return;
         }
-        say(player, "Használat: /questwp test|list|complete <quest> <id>|remove <quest> <id>|clear");
+        say(player, "Használat: /questwp test|normal|waypoint|invisible|list|complete <quest> <id>|remove <quest> <id>|clear");
     } catch (error) {
         say(player, "Hiba: " + (error && error.message || error));
     }

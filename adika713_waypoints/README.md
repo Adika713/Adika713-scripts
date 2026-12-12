@@ -81,14 +81,23 @@ In-game:
 ```
 
 Spawns three checkpoints around you (gold / green / blue) at
-1.5 m height with a 1 m cylinder radius, each restricted to you. Then try:
+1.5 m height with a 1 m cylinder radius, each restricted to you. For
+isolated checks there are also single-purpose commands that spawn exactly
+at your feet: `/questwp normal` (visible checkpoint), `/questwp waypoint`
+(gold GPS route to it), `/questwp invisible` (3 m trigger zone that chats
+on every exit/re-entry). Then try:
 
 ```
+/questwp normal
+/questwp waypoint
+/questwp invisible
 /questwp list
 /questwp complete test step1
 /questwp remove test step2
 /questwp clear
 ```
+
+`/questwp clear` removes every waypoint targeting you.
 
 > ⚠️ The test command is open to everyone by default
 > (`CONFIG.allowTestCommandForAll` in `server/main.js`). Set it to `false`

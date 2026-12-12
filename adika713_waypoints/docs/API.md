@@ -189,6 +189,7 @@ A **publicWaypoint** is the definition with live player objects resolved:
 | `adika713_waypoints:navigate` | server → owning client | `{ questId, id, key, label, position, type }` — draw the native gold route (`Blips.setRoute`) to the `hmp-blips` key. Sent by `SetNavigationRoute`. |
 | `adika713_waypoints:navigate:clear` | server → owning client | `{ questId, id, key }` — clear the gold route. Sent by `ClearNavigationRoute`. |
 | `adika713_waypoints:server:playerEntered` | server → local (same server runtime) | `{ waypointId, questId, playerId, waypoint }` — a player entered an active waypoint's trigger radius. See next section. |
+| `adika713_waypoints:server:playerExited` | server → local (same server runtime) | `{ waypointId, questId, playerId, waypoint }` — a player left a trigger radius they were inside. Symmetric to entered; validated by audience/existence (no distance re-check on exit). |
 
 Position semantics: in both events, `position` is the ground point
 (`x, y, z` in cm) and the 3D cylinder's z anchors at that base.
