@@ -1,0 +1,33 @@
+{
+  "name": "adika713_waypoints",
+  "version": "1.1.0",
+  "author": "Adika713",
+  "description": "Standalone Quest Waypoint & 3D Checkpoint System",
+  "mafiahub": {
+    "clientScripts": ["client/main.js"],
+    "serverScripts": ["server/main.js"],
+    "exports": [
+      "CreateWaypoint",
+      "UpdateWaypoint",
+      "CompleteWaypoint",
+      "RemoveWaypoint",
+      "RemoveQuestWaypoints",
+      "GetWaypointsForPlayer",
+      "ListWaypoints",
+      "SetNavigationRoute",
+      "ClearNavigationRoute",
+      "create",
+      "update",
+      "complete",
+      "remove",
+      "removeQuest",
+      "getForPlayer",
+      "list",
+      "setNavigationRoute",
+      "clearNavigationRoute"
+    ],
+    "resourceDependencies": [
+      { "name": "hmp-blips", "version": "0.13.0" }
+    ]
+  }
+}

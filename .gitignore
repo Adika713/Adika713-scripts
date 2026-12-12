@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Runtime data (never commit server runtime state)
+data/
+.packages/
+*.log
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+secrets/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
