@@ -285,7 +285,17 @@ function syncPlayer(player) {
     }
     send(player, "adika713_waypoints:sync", { waypoints: visible });
 }
-function syncAudience(wp) { for (const p of audiencePlayers(wp)) syncPlayer(p); }
+// Incremental client sync: mutations send only the changed waypoint
+// (adika713_waypoints:upsert / :remove) to its audience players. The full
+// adika713_waypoints:sync list is only sent once on connect (syncPlayer).
+function sendUpsert(player, wp) { send(player, "adika713_waypoints:upsert", { waypoint: clientView(wp) }); }
+function sendRemove(player, questId, id) { send(player, "adika713_waypoints:remove", { questId, id }); }
+function syncUpsert(wp, previousAudience) {
+    const nowPlayers = audiencePlayers(wp);
+    const nowIds = new Set(nowPlayers.map(p => p.id));
+    for (const p of nowPlayers) sendUpsert(p, wp);
+    if (previousAudience) for (const p of previousAudience) if (!nowIds.has(p.id)) sendRemove(p, wp.questId, wp.id);
+}
 function armTtl(wp) {
     if (wp.ttlTimer) { clearTimeout(wp.ttlTimer); wp.ttlTimer = null; }
     if (wp.ttlMs > 0) {
@@ -303,11 +313,12 @@ function create(def) {
     if (!quest) { quest = new Map(); quests.set(wp.questId, quest); }
     const previous = quest.get(wp.id);
     if (previous && previous.ttlTimer) clearTimeout(previous.ttlTimer);
+    const previousAudience = previous ? audiencePlayers(previous) : null;
     quest.set(wp.id, wp);
     armTtl(wp);
     syncBlip(wp);
     syncRoute(wp.questId);
-    syncAudience(wp);
+    syncUpsert(wp, previousAudience);
     return publicView(wp);
 }
 function findWp(questId, id) {
@@ -317,11 +328,12 @@ function findWp(questId, id) {
 function update(questId, id, patch) {
     const wp = findWp(questId, id);
     if (!wp) return null;
+    const previousAudience = audiencePlayers(wp);
     applyPatch(wp, patch);
     armTtl(wp);
     syncBlip(wp);
     syncRoute(wp.questId);
-    syncAudience(wp);
+    syncUpsert(wp, previousAudience);
     return publicView(wp);
 }
 function complete(questId, id) { return update(questId, id, { state: "completed" }); }
@@ -331,11 +343,12 @@ function remove(questId, id) {
     const wp = quest.get(sanitizeId(id, "id"));
     if (!wp) return false;
     if (wp.ttlTimer) clearTimeout(wp.ttlTimer);
+    const audience = audiencePlayers(wp);
     quest.delete(wp.id);
     if (!quest.size) quests.delete(wp.questId);
     unsyncBlip(wp);
     syncRoute(wp.questId);
-    syncAudience(wp);
+    for (const p of audience) sendRemove(p, wp.questId, wp.id);
     return true;
 }
 function removeQuest(questId) {
@@ -345,7 +358,7 @@ function removeQuest(questId) {
     const removed = [...quest.values()];
     for (const wp of removed) { if (wp.ttlTimer) clearTimeout(wp.ttlTimer); unsyncBlip(wp); }
     quests.delete(qid);
-    for (const wp of removed) syncAudience(wp);
+    for (const wp of removed) for (const p of audiencePlayers(wp)) sendRemove(p, wp.questId, wp.id);
     return removed.length;
 }
 function getForPlayer(playerRef) {
@@ -567,12 +580,14 @@ function testNormal(player) {
     say(player, "Normál ellenőrzőpont a lábadnál. Törlés: /questwp clear");
 }
 function testWaypointNav(player) {
-    // Navigation waypoint at the player's feet + native gold GPS route to it.
+    // Navigation waypoint 5 m ahead of the player + native gold GPS route to
+    // it. (Spawning the target at the player's own feet makes a zero-length
+    // route the game cannot draw.)
     SetNavigationRoute({
-        position: feetPos(player), label: "Teszt navigáció", audience: player,
+        position: offsetPos(player, 500, 0), label: "Teszt navigáció", audience: player,
         questId: "test-nav", id: "waypoint", color: [1, 0.78, 0.3],
     });
-    say(player, "Arany GPS-útvonal beállítva a lábadnál lévő tesztnavigációs pontra. Törlés: /questwp clear");
+    say(player, "Arany GPS-útvonal beállítva az 5 méterrel előtted lévő tesztnavigációs pontra. Törlés: /questwp clear");
 }
 function testInvisible(player) {
     // Invisible trigger zone at the player's feet; entry/exit demo chats are

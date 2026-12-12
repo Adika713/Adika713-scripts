@@ -206,10 +206,13 @@ automatically, and every client destroys its shapes.
 - **In-memory only** — restarting the server drops all waypoints. Re-create
   them when a quest starts/resumes.
 - **One gold route per client** — `SetNavigationRoute` uses the host's
-  native `Blips.setRoute`; setting a new route replaces the last, and the
-  player's own map waypoint (purple line) takes over the minimap while
-  placed (the big map still shows your route beside it). On hosts without
-  `Blips.setRoute`, navigation falls back to the pulsed marker + distance.
+  native `Blips.setRoute` (retried ~10 s with per-attempt debug logging,
+  re-triggered when the target marker lands, auto-cleared on arrival);
+  setting a new route replaces the last, and the player's own map waypoint
+  (purple line) hides it on the minimap while placed — scripts cannot
+  clear the player's own waypoint — though the big map keeps showing your
+  route. If the host never accepts a route, a gold `Shapes` guide line to
+  the target is drawn instead (plus the pulsed marker + distance).
 - Positions are in centimetres (ArcaneMP world units); `hmp-blips` circle
   radii are metres — conversion is handled for you.
 

@@ -164,9 +164,18 @@ The route waypoint defaults to `order: -1000`, so it also wins the
 quest-route pulse. Each client follows **one** gold route at a time —
 setting a new one replaces the last. While the player has placed their own
 map waypoint, their purple line takes over the minimap; the big map keeps
-drawing your route beside it. On hosts without `Blips.setRoute` the client
-logs once and guidance falls back to the pulsed marker + distance readout
-(which the waypoint always carries via `hmp-blips`).
+drawing your route beside it. Scripts **cannot** clear the player's own
+waypoint (the host exposes no such function — the client probes candidate
+names and otherwise tells the player to remove their purple marker), so a
+placed purple waypoint can hide the gold line on the minimap only.
+
+The client retries `Blips.setRoute` for ~10 s (250 ms interval, every
+attempt logged to the client console; summary toasts in-game), retries
+immediately when the target `hmp-blips` marker lands, and **clears the
+route automatically when the player enters the destination's trigger
+radius**. If the host never accepts a route, the client falls back to a
+gold `Shapes` guide line drawn from the player to the target (updated
+1 Hz), on top of the always-active pulsed marker + distance readout.
 
 ### `ClearNavigationRoute(questId?, id?) → boolean`
 
@@ -184,7 +193,9 @@ A **publicWaypoint** is the definition with live player objects resolved:
 
 | Event | Direction | Payload |
 | --- | --- | --- |
-| `adika713_waypoints:sync` | server → owning client | `{ waypoints: clientWaypoint[] }` — full visible set; the client diffs `Shapes` cylinders from it. Sent on every mutation and shortly after connect. |
+| `adika713_waypoints:sync` | server → owning client | `{ waypoints: clientWaypoint[] }` — full visible set, sent **once on connect** only; the client diffs `Shapes` cylinders from it. |
+| `adika713_waypoints:upsert` | server → owning client | `{ waypoint: clientWaypoint }` — single changed waypoint (create/update/complete), sent only to its audience. |
+| `adika713_waypoints:remove` | server → owning client | `{ questId, id }` — single removed waypoint, sent only to its former audience. |
 | `adika713_waypoints:hud` | client → local (same client runtime) | `{ waypoints: [{ questId, id, position, color, state, order, label }] }` — re-emitted on each sync so a custom HUD can draw minimap dots. Invisible (`visible: false`) waypoints are excluded. |
 | `adika713_waypoints:navigate` | server → owning client | `{ questId, id, key, label, position, type }` — draw the native gold route (`Blips.setRoute`) to the `hmp-blips` key. Sent by `SetNavigationRoute`. |
 | `adika713_waypoints:navigate:clear` | server → owning client | `{ questId, id, key }` — clear the gold route. Sent by `ClearNavigationRoute`. |
