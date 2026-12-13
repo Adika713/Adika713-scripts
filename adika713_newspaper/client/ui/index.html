@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>The Daily Prophet</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="backdrop" class="hidden">
+  <div id="paper">
+    <div class="masthead">
+      <div class="name">The Daily Prophet</div>
+      <div class="dateline">
+        <span id="dl-date">—</span>
+        <span>Napi varázslatos hírek · 1 tekercs = 1 ezüst</span>
+        <span id="dl-edition">Kiadás</span>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button class="tab on" id="tab-read">Olvasás</button>
+      <button class="tab" id="tab-write">Cikk írása</button>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="btn-refresh">Frissítés</button>
+      <button class="btn ghost" id="btn-close" title="Bezárás (Esc)">✕</button>
+    </div>
+
+    <div class="body">
+      <div id="list-col">
+        <h3>Legfrissebb cikkek</h3>
+        <div id="article-list"><div class="empty">Még nincs cikk a lapban.</div></div>
+      </div>
+
+      <div id="read-col">
+        <div id="art-empty" class="empty" style="text-align:center;padding-top:70px;font-size:17px">
+          Még nem jelent meg cikk. Az újságírók hamarosan megtöltik a lapot hírekkel.</div>
+        <div id="art-view" class="hidden">
+          <h2 id="art-title">—</h2>
+          <div id="art-byline">—</div>
+          <div id="art-photo-wrap" class="hidden">
+            <img id="art-photo" alt="Mozgó fotó">
+            <div id="art-photo-cap">Mozgó fotó a helyszínről</div>
+          </div>
+          <div id="art-body"></div>
+        </div>
+      </div>
+
+      <div id="write-col" class="hidden">
+        <h2>Új cikk a Daily Prophetbe</h2>
+        <label class="f-label" for="w-title">Cím</label>
+        <input type="text" id="w-title" maxlength="120" placeholder="Add meg a cikk címét…">
+        <label class="f-label" for="w-body">Szöveg</label>
+        <textarea id="w-body" maxlength="4000" placeholder="Írd meg a cikkedet…"></textarea>
+        <div class="char-count"><span id="w-count">0</span> / 4000</div>
+        <label class="f-label">Mozgó fotó a galériádból (kamera: /camera)</label>
+        <div class="photo-grid" id="photo-grid"></div>
+        <div class="write-actions">
+          <button class="btn" id="btn-publish">Kiadás</button>
+          <span class="write-note" id="write-note">Kiadáskor minden online játékos értesítést kap.</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="np-toast"></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function send(p) { if (typeof callEvent === "function") callEvent("np:action", JSON.stringify(p || {})); }
+function fmtDate(ts) { return new Date(Number(ts) || 0).toLocaleString("hu-HU"); }
+
+let open = false;
+let tab = "read";               // read | write
+let canWrite = false;
+let articles = [];              // newest first, with frames
+let myPhotos = [];              // own gallery metadata + preview
+let selectedId = null;
+let chosenPhotoId = null;
+let animTick = null;
+let toastTimer = null;
+
+$("dl-date").textContent = new Date().toLocaleDateString("hu-HU", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+
+function toast(msg) {
+  const t = $("np-toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 2600);
+}
+function stopAnim() { if (animTick) { clearInterval(animTick); animTick = null; } }
+
+function applyTab() {
+  $("tab-read").classList.toggle("on", tab === "read");
+  $("tab-write").classList.toggle("on", tab === "write");
+  $("tab-write").disabled = !canWrite;
+  $("tab-write").title = canWrite ? "" : "Csak újságírók írhatnak a Daily Prophetbe";
+  $("read-col").classList.toggle("hidden", tab !== "read");
+  $("list-col").style.display = tab === "read" ? "" : "none";
+  $("write-col").classList.toggle("hidden", tab !== "write");
+  if (tab !== "read") stopAnim();
+  else renderArticle();
+}
+
+function renderList() {
+  const list = $("article-list");
+  if (!articles.length) {
+    list.innerHTML = '<div class="empty">Még nincs cikk a lapban.</div>';
+  } else {
+    list.innerHTML = articles.map(a =>
+      '<div class="item' + (a.articleId === selectedId ? " on" : "") + '" data-action="select" data-id="' + esc(a.articleId) + '">' +
+      '<div class="t">' + esc(a.title) + '</div>' +
+      '<div class="m">' + esc(a.authorName) + " · " + esc(fmtDate(a.createdAt)) +
+      (a.frameCount ? " · 📷 mozgó fotó" : "") + "</div></div>"
+    ).join("");
+  }
+  $("art-empty").classList.toggle("hidden", articles.length > 0);
+  $("art-view").classList.toggle("hidden", articles.length === 0);
+}
+
+function currentArticle() {
+  return articles.find(a => a.articleId === selectedId) || articles[0] || null;
+}
+
+function renderArticle() {
+  stopAnim();
+  const a = currentArticle();
+  if (!a) return;
+  selectedId = a.articleId;
+  $("art-title").textContent = a.title;
+  $("art-byline").textContent = "Írta: " + a.authorName + " · " + fmtDate(a.createdAt);
+  $("art-body").textContent = a.body;
+  const hasPhoto = Array.isArray(a.frames) && a.frames.length > 0;
+  $("art-photo-wrap").classList.toggle("hidden", !hasPhoto);
+  if (hasPhoto) {
+    let i = 0;
+    const img = $("art-photo");
+    img.src = a.frames[0];
+    if (a.frames.length > 1) {
+      animTick = setInterval(() => { i = (i + 1) % a.frames.length; img.src = a.frames[i]; }, 500);
+    }
+  }
+  renderList();
+}
+
+function renderPhotoPicker() {
+  const grid = $("photo-grid");
+  let html = '<div class="photo-opt none' + (!chosenPhotoId ? " on" : "") + '" data-action="photo" data-id="">Nincs fotó</div>';
+  html += myPhotos.map(p =>
+    '<div class="photo-opt' + (p.photoId === chosenPhotoId ? " on" : "") + '" data-action="photo" data-id="' + esc(p.photoId) + '">' +
+    '<img src="' + esc(p.preview || "") + '" alt="">' +
+    '<div class="cap">' + esc(fmtDate(p.takenAt)) + "</div></div>"
+  ).join("");
+  grid.innerHTML = html;
+  $("write-note").textContent = myPhotos.length
+    ? "Kiadáskor minden online játékos értesítést kap. A fotó másolata kerül a cikkbe, a galériádból később törölheted."
+    : "Még nincs fotód a galériádban – a cikk fotó nélkül is kiadható. Készíts egyet: /camera.";
+}
+
+/* ---------------- server -> UI ---------------- */
+window.addEventListener("np:visibility", e => {
+  const d = e.detail || {};
+  open = !!d.visible;
+  $("backdrop").classList.toggle("hidden", !open);
+  if (!open) stopAnim();
+  if (d.mode === "write" || d.mode === "read") tab = d.mode;
+  applyTab();
+});
+window.addEventListener("np:open", e => {
+  const d = e.detail || {};
+  if (typeof d.uiOpen === "boolean") {
+    open = d.uiOpen;
+    $("backdrop").classList.toggle("hidden", !open);
+  }
+  canWrite = !!d.canWrite;
+  if (Array.isArray(d.articles)) articles = d.articles;
+  if (Array.isArray(d.myPhotos)) myPhotos = d.myPhotos;
+  if (d.mode) tab = d.mode;
+  if (!articles.some(a => a.articleId === selectedId)) selectedId = articles[0] ? articles[0].articleId : null;
+  if (chosenPhotoId && !myPhotos.some(p => p.photoId === chosenPhotoId)) chosenPhotoId = null;
+  $("dl-edition").textContent = articles.length ? ("Borítósztori: " + (articles[0].authorName || "")) : "Kiadás";
+  applyTab(); renderList(); renderArticle(); renderPhotoPicker();
+});
+window.addEventListener("np:articles", e => {
+  const d = e.detail || {};
+  if (Array.isArray(d.articles)) articles = d.articles;
+  if (selectedId && !articles.some(a => a.articleId === selectedId)) selectedId = articles[0] ? articles[0].articleId : null;
+  renderList();
+  if (tab === "read") renderArticle();
+});
+window.addEventListener("np:published", e => {
+  const a = (e.detail || {}).article;
+  if (a) { toast("Cikk kiadva: " + a.title); tab = "read"; applyTab(); }
+});
+
+/* ---------------- actions ---------------- */
+$("tab-read").addEventListener("click", () => { tab = "read"; applyTab(); });
+$("tab-write").addEventListener("click", () => { if (canWrite) { tab = "write"; applyTab(); } });
+$("btn-close").addEventListener("click", () => send({ action: "close" }));
+$("btn-refresh").addEventListener("click", () => send({ action: "refresh", mode: tab }));
+$("article-list").addEventListener("click", e => {
+  const el = e.target.closest("[data-action='select']");
+  if (!el) return;
+  selectedId = el.dataset.id;
+  renderArticle();
+});
+$("photo-grid").addEventListener("click", e => {
+  const el = e.target.closest("[data-action='photo']");
+  if (!el) return;
+  chosenPhotoId = el.dataset.id || null;
+  renderPhotoPicker();
+});
+$("w-body").addEventListener("input", () => { $("w-count").textContent = $("w-body").value.length; });
+$("btn-publish").addEventListener("click", () => {
+  const title = $("w-title").value.trim();
+  const body = $("w-body").value.trim();
+  if (!title || !body) { toast("A cikkhez cím és szöveg is kell."); return; }
+  send({ action: "publish", title, body, photoId: chosenPhotoId || undefined });
+  $("btn-publish").disabled = true;
+  setTimeout(() => { $("btn-publish").disabled = false; }, 1500);
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !open) return;
+  const tag = (document.activeElement && document.activeElement.tagName) || "";
+  if (tag === "TEXTAREA" || tag === "INPUT") { document.activeElement.blur(); return; }
+  send({ action: "close" });
+});
+
+applyTab();
+send({ action: "ready" });
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+/* adika713_newspaper UI — The Daily Prophet parchment theme. */
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;
+  font-family:Georgia,'Times New Roman',serif;color:#2a1d0d;user-select:none;pointer-events:none}
+h1,h2,h3{margin:0}
+button{font-family:inherit;cursor:pointer}
+.hidden{display:none!important}
+#backdrop{position:fixed;inset:0;background:rgba(5,3,1,.66);pointer-events:auto}
+
+/* --- Parchment sheet --- */
+#paper{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:1060px;max-width:96vw;height:88vh;
+  pointer-events:auto;overflow:hidden;display:flex;flex-direction:column;padding:22px 30px 18px;
+  background:
+    radial-gradient(ellipse at 18% 8%,rgba(146,104,44,.20),transparent 45%),
+    radial-gradient(ellipse at 88% 92%,rgba(120,82,30,.18),transparent 50%),
+    linear-gradient(160deg,#efe0b8 0%,#e6d09c 45%,#dcc48c 100%);
+  border:2px solid #8a6d1f;border-radius:3px;
+  box-shadow:0 0 0 5px rgba(46,32,10,.85),0 0 0 7px #b08e2c,0 24px 70px rgba(0,0,0,.8),inset 0 0 70px rgba(120,82,30,.35)}
+.masthead{text-align:center;border-bottom:3px double #5a4310;padding-bottom:8px}
+.masthead .name{font-family:'Palatino Linotype',Georgia,serif;font-size:44px;letter-spacing:2px;color:#33240a}
+.masthead .dateline{display:flex;justify-content:space-between;font-size:12.5px;font-style:italic;
+  text-transform:uppercase;letter-spacing:1.5px;color:#5a4310;border-top:1px solid #8a6d1f;
+  border-bottom:1px solid #8a6d1f;padding:3px 2px;margin-top:6px}
+.toolbar{display:flex;gap:8px;align-items:center;margin:12px 0}
+.toolbar .spacer{flex:1}
+.tab{background:transparent;border:1.5px solid #8a6d1f;color:#4a3608;border-radius:3px;
+  padding:6px 18px;font-size:15px}
+.tab.on{background:#5a4310;color:#f4e3b0}
+.tab:disabled{opacity:.45;cursor:default}
+.btn{background:linear-gradient(180deg,#7a5c17,#4c390a);color:#f7e7ae;border:1.5px solid #33240a;
+  border-radius:3px;padding:7px 20px;font-size:15px}
+.btn:hover:not(:disabled){filter:brightness(1.2)}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.ghost{background:transparent;color:#5a4310;border-color:#8a6d1f}
+.body{flex:1;display:grid;grid-template-columns:270px 1fr;gap:22px;min-height:0}
+
+/* --- Article list --- */
+#list-col{overflow-y:auto;border-right:1px solid rgba(90,67,16,.5);padding-right:16px}
+#list-col h3{font-size:13px;text-transform:uppercase;letter-spacing:2px;color:#5a4310;margin-bottom:8px}
+.item{padding:9px 10px;margin-bottom:6px;border:1px solid transparent;border-radius:3px;cursor:pointer}
+.item:hover{background:rgba(122,92,23,.12)}
+.item.on{background:rgba(122,92,23,.18);border-color:#8a6d1f}
+.item .t{font-size:16.5px;font-weight:bold;color:#33240a;line-height:1.25}
+.item .m{font-size:12px;font-style:italic;color:#6d5516;margin-top:2px}
+.empty{font-style:italic;opacity:.65;font-size:14px;padding:8px 2px}
+
+/* --- Reading pane --- */
+#read-col{overflow-y:auto;padding-right:4px}
+#art-title{font-family:'Palatino Linotype',Georgia,serif;font-size:33px;line-height:1.15;color:#241806;text-align:center}
+#art-byline{text-align:center;font-style:italic;font-size:13.5px;color:#6d5516;margin:7px 0 14px;
+  border-bottom:1px solid rgba(90,67,16,.5);padding-bottom:9px}
+#art-photo-wrap{text-align:center;margin:0 auto 14px;max-width:520px}
+#art-photo{width:100%;border:3px solid #33240a;border-radius:2px;box-shadow:0 8px 26px rgba(46,32,10,.45);display:block}
+#art-photo-cap{font-size:12px;font-style:italic;color:#6d5516;margin-top:4px}
+#art-body{font-size:16.5px;line-height:1.62;text-align:justify;white-space:pre-wrap}
+#art-body::first-letter{font-size:1.35em;font-weight:bold}
+
+/* --- Write pane --- */
+#write-col{overflow-y:auto;padding-right:4px}
+#write-col h2{font-family:'Palatino Linotype',Georgia,serif;font-size:25px;color:#33240a;margin-bottom:10px}
+.f-label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:2px;color:#5a4310;margin:12px 0 5px}
+input[type=text],textarea{width:100%;background:rgba(255,250,230,.55);border:1.5px solid #8a6d1f;
+  border-radius:3px;color:#2a1d0d;font-family:inherit;font-size:16px;padding:9px 11px;outline:none;user-select:text}
+input[type=text]:focus,textarea:focus{border-color:#5a4310;background:rgba(255,250,230,.85)}
+textarea{min-height:170px;resize:vertical;line-height:1.5}
+.char-count{font-size:11.5px;font-style:italic;color:#6d5516;text-align:right;margin-top:3px}
+.photo-grid{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.photo-opt{width:104px;border:2px solid transparent;border-radius:3px;padding:4px;cursor:pointer;text-align:center;
+  background:rgba(122,92,23,.08)}
+.photo-opt img{width:100%;aspect-ratio:1;object-fit:cover;display:block;border-radius:2px}
+.photo-opt .cap{font-size:10.5px;font-style:italic;color:#5a4310;margin-top:3px}
+.photo-opt.on{border-color:#5a4310;background:rgba(122,92,23,.2)}
+.photo-opt.none{display:flex;align-items:center;justify-content:center;font-style:italic;font-size:13px;color:#5a4310;min-height:96px}
+.write-actions{display:flex;gap:10px;align-items:center;margin-top:16px}
+.write-note{font-size:12.5px;font-style:italic;color:#6d5516}
+#np-toast{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);background:#33240a;color:#f7e7ae;
+  padding:9px 22px;border-radius:3px;font-size:15px;border:1.5px solid #b08e2c;opacity:0;transition:opacity .3s;pointer-events:none}
+#np-toast.on{opacity:1}

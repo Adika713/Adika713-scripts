@@ -1,0 +1,21 @@
+{
+  "name": "adika713_camera",
+  "version": "1.0.0",
+  "author": "Adika713",
+  "description": "Wizard Camera — burst 'moving photos' (MapCapture), personal gallery, newspaper photo source",
+  "mafiahub": {
+    "clientScripts": ["client/main.js"],
+    "serverScripts": ["server/main.js"],
+    "files": ["client/ui/**"],
+    "exports": [
+      "GetGallery",
+      "GetPhoto",
+      "DeletePhoto",
+      "SavePhoto",
+      "getGallery",
+      "getPhoto",
+      "deletePhoto",
+      "savePhoto"
+    ]
+  }
+}

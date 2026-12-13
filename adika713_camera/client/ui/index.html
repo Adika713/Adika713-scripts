@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Varázsfényképezőgép</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Camera overlay: vignette + reticle + controls -->
+<div id="cam-overlay" class="hidden">
+  <div class="reticle"><div class="dot"></div></div>
+  <div id="cam-toast"></div>
+  <div id="cam-bar">
+    <button class="btn" id="btn-zoom-out" title="Kicsinyítés (–)">−</button>
+    <div class="zoom-lbl"><small>Nagyítás</small><span id="zoom-val">–</span></div>
+    <button class="btn" id="btn-zoom-in" title="Nagyítás (+)">+</button>
+    <button id="btn-shutter" title="Fotó (Szóköz)">FOTÓ</button>
+    <button class="btn" id="btn-gallery" title="Galéria (G)">Galéria</button>
+    <button class="btn danger" id="btn-close" title="Bezárás (Esc)">✕</button>
+  </div>
+  <div id="cam-hint">Szóköz = fotó · egérgörgő / + / − = nagyítás · G = galéria · Esc = bezárás</div>
+</div>
+
+<!-- Gallery -->
+<div id="gallery" class="hidden">
+  <div class="panel" id="gallery-panel">
+    <div class="top-row">
+      <span></span>
+      <h1>📷 Fotógaléria</h1>
+      <button class="btn danger" id="btn-gallery-close">✕</button>
+    </div>
+    <div class="sub">Minden fotód egy mozgó kép: 4 képkocka sorakozik fel egymás után.</div>
+
+    <div id="grid-view">
+      <div class="grid" id="photo-grid"></div>
+      <div class="empty hidden" id="gallery-empty">Még nincs egy fotód sem. Nyomj Szóköztt a kamerában egy mozgó fotóért!</div>
+    </div>
+
+    <div id="detail-view" class="detail hidden">
+      <img id="detail-img" alt="Fotó">
+      <div class="meta" id="detail-meta">—</div>
+      <div class="row">
+        <button class="btn" id="btn-back">‹ Vissza a galériába</button>
+        <button class="btn danger" id="btn-delete">Fotó törlése</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function send(p) { if (typeof callEvent === "function") callEvent("cam:action", JSON.stringify(p || {})); }
+function fmtDate(ts) {
+  const d = new Date(Number(ts) || 0);
+  return d.toLocaleString("hu-HU");
+}
+
+let mode = "off";           // off | camera | gallery
+let photos = [];            // metadata (+preview)
+let detail = null;          // full photo {photoId, frames,...}
+let detailTick = null;
+let toastTimer = null;
+
+function toast(msg) {
+  const t = $("cam-toast");
+  t.textContent = msg;
+  t.classList.add("on");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("on"), 2200);
+}
+function stopAnim() { if (detailTick) { clearInterval(detailTick); detailTick = null; } }
+
+function renderGrid() {
+  const grid = $("photo-grid");
+  $("gallery-empty").classList.toggle("hidden", photos.length > 0);
+  grid.innerHTML = photos.map(p =>
+    '<div class="thumb" data-action="select" data-id="' + esc(p.photoId) + '">' +
+    '<img src="' + esc(p.preview || "") + '" alt="">' +
+    '<div class="cap">' + esc(fmtDate(p.takenAt)) + ' · ' + (p.frameCount || 1) + ' képkocka</div></div>'
+  ).join("");
+}
+
+function showDetail(photo) {
+  stopAnim();
+  detail = photo || null;
+  if (!photo || !Array.isArray(photo.frames) || !photo.frames.length) {
+    $("detail-view").classList.add("hidden");
+    $("grid-view").classList.remove("hidden");
+    return;
+  }
+  $("grid-view").classList.add("hidden");
+  $("detail-view").classList.remove("hidden");
+  let i = 0;
+  const img = $("detail-img");
+  img.src = photo.frames[0];
+  detailTick = setInterval(() => {
+    i = (i + 1) % photo.frames.length;
+    img.src = photo.frames[i];
+  }, 450);
+  $("detail-meta").textContent = fmtDate(photo.takenAt) + " · " + photo.frames.length + " képkocka · mozgó fotó";
+}
+
+function applyMode() {
+  $("cam-overlay").classList.toggle("hidden", mode !== "camera");
+  $("gallery").classList.toggle("hidden", mode !== "gallery");
+  if (mode !== "gallery") { stopAnim(); detail = null; }
+}
+
+/* ---------------- server -> UI ---------------- */
+window.addEventListener("cam:state", e => {
+  const d = e.detail || {};
+  mode = d.mode || "off";
+  if (typeof d.zoomExtent === "number") $("zoom-val").textContent = Math.round(d.zoomExtent / 100) + " m";
+  if (Array.isArray(d.photos)) photos = d.photos;
+  applyMode();
+  if (mode === "gallery") renderGrid();
+});
+window.addEventListener("cam:zoom", e => {
+  const d = e.detail || {};
+  if (typeof d.extent === "number") $("zoom-val").textContent = Math.round(d.extent / 100) + " m";
+});
+window.addEventListener("cam:visibility", e => {
+  const v = !!(e.detail || {}).visible;
+  document.body.classList.toggle("hide-all", !v);
+  $("btn-shutter").disabled = !v;
+});
+window.addEventListener("cam:gallery", e => {
+  photos = (e.detail || {}).photos || [];
+  if (mode === "gallery") renderGrid();
+});
+window.addEventListener("cam:photo", e => showDetail((e.detail || {}).photo || null));
+window.addEventListener("cam:saved", () => toast("Fotó mentve!"));
+window.addEventListener("cam:deleted", () => {
+  stopAnim(); detail = null;
+  $("detail-view").classList.add("hidden");
+  $("grid-view").classList.remove("hidden");
+});
+
+/* ---------------- actions ---------------- */
+$("btn-shutter").addEventListener("click", () => send({ action: "shoot" }));
+$("btn-zoom-in").addEventListener("click", () => send({ action: "zoomIn" }));
+$("btn-zoom-out").addEventListener("click", () => send({ action: "zoomOut" }));
+$("btn-gallery").addEventListener("click", () => send({ action: "openGallery" }));
+$("btn-close").addEventListener("click", () => send({ action: "close" }));
+$("btn-gallery-close").addEventListener("click", () => send({ action: "close" }));
+$("btn-back").addEventListener("click", () => {
+  stopAnim(); detail = null;
+  $("detail-view").classList.add("hidden");
+  $("grid-view").classList.remove("hidden");
+});
+$("btn-delete").addEventListener("click", () => {
+  if (detail) send({ action: "deletePhoto", photoId: detail.photoId });
+});
+$("photo-grid").addEventListener("click", e => {
+  const el = e.target.closest("[data-action='select']");
+  if (el) send({ action: "selectPhoto", photoId: el.dataset.id });
+});
+
+document.addEventListener("wheel", e => {
+  if (mode !== "camera") return;
+  e.preventDefault();
+  send({ action: e.deltaY < 0 ? "zoomIn" : "zoomOut" });
+}, { passive: false });
+
+document.addEventListener("keydown", e => {
+  if (e.repeat) return;
+  if (mode === "camera") {
+    if (e.key === " " || e.key === "Spacebar") { e.preventDefault(); send({ action: "shoot" }); }
+    else if (e.key === "+" || e.key === "=") send({ action: "zoomIn" });
+    else if (e.key === "-" || e.key === "_") send({ action: "zoomOut" });
+    else if (e.key === "g" || e.key === "G") send({ action: "openGallery" });
+    else if (e.key === "Escape") send({ action: "close" });
+  } else if (mode === "gallery") {
+    if (e.key === "Escape") {
+      if (detail) { $("btn-back").click(); }
+      else send({ action: "close" });
+    }
+  }
+});
+
+applyMode();
+send({ action: "ready" });
+</script>
+</body>
+</html>

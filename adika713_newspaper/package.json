@@ -1,0 +1,23 @@
+{
+  "name": "adika713_newspaper",
+  "version": "1.0.0",
+  "author": "Adika713",
+  "description": "The Daily Prophet — player-written newspaper with moving (burst) photos from adika713_camera",
+  "mafiahub": {
+    "clientScripts": ["client/main.js"],
+    "serverScripts": ["server/main.js"],
+    "files": ["client/ui/**"],
+    "exports": [
+      "PublishArticle",
+      "ListArticles",
+      "GetArticle",
+      "DeleteArticle",
+      "CanWrite",
+      "publishArticle",
+      "listArticles",
+      "getArticle",
+      "deleteArticle",
+      "canWrite"
+    ]
+  }
+}
